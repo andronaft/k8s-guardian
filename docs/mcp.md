@@ -10,6 +10,8 @@ claude mcp add k8s-guardian -- k8s-guardian mcp
 { "mcpServers": { "k8s-guardian": { "command": "k8s-guardian", "args": ["mcp"] } } }
 ```
 
+It is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.andronaft/k8s-guardian`, which runs the Docker image `ghcr.io/andronaft/k8s-guardian` with the `mcp` argument.
+
 | Tool | What it does |
 |------|--------------|
 | `validate_manifest` | Validate YAML, including your custom rules |
