@@ -1,5 +1,5 @@
 # Krew plugin manifest for kubernetes-sigs/krew-index (plugins/guard-workloads.yaml).
-# Generated from the v0.8.0 release; future releases are updated by
+# Generated from the v0.8.1 release; future releases are updated by
 # krew-release-bot from .krew.yaml. Submit this file once by hand:
 #   https://krew.sigs.k8s.io/docs/developer-guide/release/new-plugin/
 apiVersion: krew.googlecontainertools.github.com/v1alpha2
@@ -7,7 +7,7 @@ kind: Plugin
 metadata:
   name: guard-workloads
 spec:
-  version: v0.8.0
+  version: v0.8.1
   homepage: https://github.com/andronaft/k8s-guardian
   shortDescription: Audit and auto-fix workloads against guardrails
   description: |
@@ -31,41 +31,41 @@ spec:
         matchLabels:
           os: linux
           arch: amd64
-      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.0/kubectl-guard_v0.8.0_linux_amd64.tar.gz
-      sha256: b838511bbfa658dc1314f2a8450e62cc9b812ef9a99376594412eed2415d7241
+      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.1/kubectl-guard_v0.8.1_linux_amd64.tar.gz
+      sha256: d1a8a3c9617e9ba053f823188c467dc77d2e239a0eb83e327a3b928f3671907c
       bin: kubectl-guard
     - selector:
         matchLabels:
           os: linux
           arch: arm64
-      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.0/kubectl-guard_v0.8.0_linux_arm64.tar.gz
-      sha256: dbc5d646d1c013107a9a196571304b2f55f558c826a19fa8df615f8d7ea18c17
+      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.1/kubectl-guard_v0.8.1_linux_arm64.tar.gz
+      sha256: c82c6008dd58703a56c5cc49db55e33589ccd72adc82b73a6dbe089ae8a93044
       bin: kubectl-guard
     - selector:
         matchLabels:
           os: darwin
           arch: amd64
-      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.0/kubectl-guard_v0.8.0_darwin_amd64.tar.gz
-      sha256: c704b9aeac037188dab2af0f2ea927e3faedd35267f9af9970a768fcdf2a2248
+      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.1/kubectl-guard_v0.8.1_darwin_amd64.tar.gz
+      sha256: 53c7cfaf747e92b939d5cc200a5db5fcab6a50986c40ce522ec2700bd185d3d0
       bin: kubectl-guard
     - selector:
         matchLabels:
           os: darwin
           arch: arm64
-      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.0/kubectl-guard_v0.8.0_darwin_arm64.tar.gz
-      sha256: 0fdda76a9de041cf68b28f9d7ef8b23ad0ce5e0053c9a6f2494286f4e7874d96
+      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.1/kubectl-guard_v0.8.1_darwin_arm64.tar.gz
+      sha256: 14dc9ffa70fa55f6e47a574841d56e1b1df8df54ca3c08036e3bc09a1c6021e4
       bin: kubectl-guard
     - selector:
         matchLabels:
           os: windows
           arch: amd64
-      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.0/kubectl-guard_v0.8.0_windows_amd64.zip
-      sha256: 66a9e7eab61d23424f4ad2b0c6c73fc6c80f0c92b9d3d9014175d89cdf472abd
+      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.1/kubectl-guard_v0.8.1_windows_amd64.zip
+      sha256: 06aef3e9b0f41975153e252c69228d7c439b4e234550719ce64fb80df82da5a5
       bin: kubectl-guard.exe
     - selector:
         matchLabels:
           os: windows
           arch: arm64
-      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.0/kubectl-guard_v0.8.0_windows_arm64.zip
-      sha256: ad1a979419ec0329f27acbd197e121ff0ca21d148f44da2b672e0c1651211779
+      uri: https://github.com/andronaft/k8s-guardian/releases/download/v0.8.1/kubectl-guard_v0.8.1_windows_arm64.zip
+      sha256: 617f812be358872a7bfeb3f8630d4174722e5edc690b06b92c2cd7b5be56d7c3
       bin: kubectl-guard.exe
