@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.andronaft/k8s-guardian",
+  "title": "k8s-guardian",
+  "description": "Kubernetes guardrails for agents: validate, fix and cost-check manifests against your cluster",
+  "version": "0.8.1",
+  "websiteUrl": "https://zhukovskyi.space/tools/k8s-guardian/",
+  "repository": {
+    "url": "https://github.com/andronaft/k8s-guardian",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/andronaft/k8s-guardian:0.8.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Run the MCP server over stdio"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "ANTHROPIC_API_KEY",
+          "description": "Optional: only for fix_manifest with use_ai: true. All other tools work without it.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

@@ -13,7 +13,8 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 FROM gcr.io/distroless/static:nonroot
 LABEL org.opencontainers.image.source="https://github.com/andronaft/k8s-guardian" \
       org.opencontainers.image.description="AI-powered Kubernetes guardrails: CLI, kubectl plugin and MCP server" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="Apache-2.0" \
+      io.modelcontextprotocol.server.name="io.github.andronaft/k8s-guardian"
 COPY --from=build /k8s-guardian /usr/local/bin/k8s-guardian
 WORKDIR /work
 USER nonroot
