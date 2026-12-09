@@ -12,13 +12,15 @@ The plan lives in [GitHub milestones](https://github.com/andronaft/k8s-guardian/
 
 Check what matters most in the Kubernetes security model, and more of the workloads people actually run.
 
+Profiles, the release binary and the pull request comment are in the tree, waiting for the release. What is still open:
+
 | Issue | |
 |-------|---|
-| [#12](https://github.com/andronaft/k8s-guardian/issues/12) | Pod Security Standards profiles: `--profile baseline\|restricted` |
+| [#12](https://github.com/andronaft/k8s-guardian/issues/12) | Pod Security Standards profiles: `--profile baseline\|restricted` (implemented, unreleased) |
+| [#26](https://github.com/andronaft/k8s-guardian/issues/26) | GitHub Action: post the findings as a pull request comment (implemented, unreleased) |
+| [#30](https://github.com/andronaft/k8s-guardian/issues/30) | GitHub Action: use the release binary instead of building from source (implemented, unreleased) |
 | [#15](https://github.com/andronaft/k8s-guardian/issues/15) | Configurable workload kinds for CRDs (Knative, KubeVirt, …) |
 | [#16](https://github.com/andronaft/k8s-guardian/issues/16) | Export Argo Rollouts and probe rules to VAP and Kyverno |
-| [#26](https://github.com/andronaft/k8s-guardian/issues/26) | GitHub Action: post the findings as a pull request comment |
-| [#30](https://github.com/andronaft/k8s-guardian/issues/30) | GitHub Action: use the release binary instead of building from source |
 | [#28](https://github.com/andronaft/k8s-guardian/issues/28) | LV003: required pod anti-affinity and topology spread constraints |
 
 ## [Later](https://github.com/andronaft/k8s-guardian/milestone/3): ideas that need evidence first

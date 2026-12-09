@@ -160,6 +160,7 @@ func configTemplate(withBaseline bool) string {
 failOn: error                 # or warning, info
 ` + b + `# skip: [KG015]               # rule IDs or names to skip everywhere
 # severity: {KG014: warning}  # change a rule's severity
+# profile: restricted         # Pod Security Standards: baseline or restricted
 # exclude: [vendor]           # paths or patterns skipped when walking directories
 # kubeVersion: "1.33"         # render Helm charts for your cluster's version
 `
@@ -182,6 +183,7 @@ on:
     branches: [main]
 permissions:
   contents: read
+  pull-requests: write
 jobs:
   guardrails:
     runs-on: ubuntu-latest

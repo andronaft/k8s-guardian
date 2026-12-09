@@ -35,6 +35,9 @@ type Config struct {
 	Baseline string `yaml:"baseline"`
 	// KubeVersion is the default for --kube-version.
 	KubeVersion string `yaml:"kubeVersion"`
+	// Profile is the Pod Security Standards level: baseline, restricted or
+	// none. Empty runs the built-in rules only.
+	Profile string `yaml:"profile"`
 
 	// Path is the file the config was read from ("" if none).
 	Path string `yaml:"-"`

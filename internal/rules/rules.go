@@ -436,9 +436,9 @@ func hasSeccomp(sc *yaml.Node) bool {
 	return false
 }
 
-// Lookup finds a rule by ID or name (case-insensitive).
+// Lookup finds a built-in or Pod Security rule by ID or name (case-insensitive).
 func Lookup(idOrName string) *Rule {
-	for _, r := range All {
+	for _, r := range append(append([]*Rule{}, All...), Standards...) {
 		if strings.EqualFold(r.ID, idOrName) || strings.EqualFold(r.Name, idOrName) {
 			return r
 		}

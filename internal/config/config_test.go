@@ -10,12 +10,12 @@ import (
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".k8s-guardian.yaml")
-	os.WriteFile(path, []byte("skip: [KG015]\nseverity: {KG006: error}\nfailOn: warning\nexclude: [vendor, \"charts/*\"]\nrules: [policies]\nbaseline: base.json\n"), 0o600)
+	os.WriteFile(path, []byte("skip: [KG015]\nseverity: {KG006: error}\nfailOn: warning\nexclude: [vendor, \"charts/*\"]\nrules: [policies]\nbaseline: base.json\nprofile: restricted\n"), 0o600)
 	c, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.FailOn != "warning" || c.Skip[0] != "KG015" || c.Severity["KG006"] != "error" {
+	if c.FailOn != "warning" || c.Skip[0] != "KG015" || c.Severity["KG006"] != "error" || c.Profile != "restricted" {
 		t.Errorf("unexpected config %+v", c)
 	}
 	// Paths are relative to the config file.

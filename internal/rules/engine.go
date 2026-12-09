@@ -15,13 +15,18 @@ const IgnoreAnnotation = "k8s-guardian.io/ignore"
 type Options struct {
 	Skip   map[string]bool // rule IDs/names (lower-case)
 	Custom []*Rule         // user-defined rules, run after the built-ins
+	// Profile is a Pod Security Standards level (baseline or restricted).
+	// Empty runs the built-in rules only.
+	Profile string
 	// UnsafeFixes also applies fixes that can change runtime behaviour.
 	UnsafeFixes bool
 }
 
-// Rules returns the built-in rules followed by custom rules.
+// Rules returns the built-in rules, the Pod Security rules for Profile,
+// then custom rules.
 func (o Options) Rules() []*Rule {
-	return append(append([]*Rule{}, All...), o.Custom...)
+	rs := append(append([]*Rule{}, All...), standardsFor(o.Profile)...)
+	return append(rs, o.Custom...)
 }
 
 // NewOptions builds Options from a comma separated skip list.
@@ -37,16 +42,36 @@ func NewOptions(skip string) Options {
 
 // Enabled reports whether rule r should run for obj.
 func (o Options) Enabled(r *Rule, obj *manifest.Object) bool {
+	if o.ignored(r, obj) {
+		return false
+	}
+	// A Pod Security check replaces the built-in rule for the same control,
+	// so one problem is not reported twice. Skipping or ignoring the Pod
+	// Security rule puts the built-in one back.
+	if cover := o.cover(r.ID); cover != nil && !o.ignored(cover, obj) {
+		return false
+	}
+	return true
+}
+
+// ignored reports whether r is skipped globally or on obj.
+func (o Options) ignored(r *Rule, obj *manifest.Object) bool {
+	if r == nil {
+		return true
+	}
 	if o.Skip[strings.ToLower(r.ID)] || o.Skip[strings.ToLower(r.Name)] {
+		return true
+	}
+	if obj == nil {
 		return false
 	}
 	for _, s := range strings.Split(obj.Annotation(IgnoreAnnotation), ",") {
 		s = strings.TrimSpace(s)
-		if strings.EqualFold(s, r.ID) || strings.EqualFold(s, r.Name) || s == "*" {
-			return false
+		if s == "*" || strings.EqualFold(s, r.ID) || strings.EqualFold(s, r.Name) {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // Validate runs every enabled rule against the objects.

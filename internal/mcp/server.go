@@ -139,10 +139,11 @@ func schema(props map[string]any, required ...string) map[string]any {
 var baseTools = []map[string]any{
 	{
 		"name":        "validate_manifest",
-		"description": "Validate Kubernetes YAML (one or more documents) against k8s-guardian guardrails: resource requests/limits, non-root, privilege escalation, capabilities, probes, pinned image tags, host namespaces, seccomp and more. Returns a list of findings.",
+		"description": "Validate Kubernetes YAML (one or more documents) against k8s-guardian guardrails: resource requests/limits, non-root, privilege escalation, capabilities, probes, pinned image tags, host namespaces, seccomp and more. Set profile to baseline or restricted to also apply Pod Security Standards. Returns a list of findings.",
 		"inputSchema": schema(map[string]any{
-			"yaml": map[string]string{"type": "string", "description": "Kubernetes manifest YAML"},
-			"skip": map[string]string{"type": "string", "description": "Optional comma separated rule IDs/names to skip"},
+			"yaml":    map[string]string{"type": "string", "description": "Kubernetes manifest YAML"},
+			"skip":    map[string]string{"type": "string", "description": "Optional comma separated rule IDs/names to skip"},
+			"profile": map[string]string{"type": "string", "description": "Optional Pod Security Standards profile: baseline or restricted"},
 		}, "yaml"),
 	},
 	{
@@ -174,6 +175,13 @@ func (s *Server) callBaseTool(ctx context.Context, name string, args toolArgs) (
 	opts, err := loadOptions(args.Skip)
 	if err != nil {
 		return err.Error(), true
+	}
+	if strings.TrimSpace(args.Profile) != "" {
+		p, err := rules.ParseProfile(args.Profile)
+		if err != nil {
+			return err.Error(), true
+		}
+		opts.Profile = p
 	}
 	switch name {
 	case "validate_manifest":
