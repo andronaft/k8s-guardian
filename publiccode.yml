@@ -1,0 +1,72 @@
+publiccodeYmlVersion: "0.4"
+
+name: k8s-guardian
+url: "https://github.com/andronaft/k8s-guardian"
+releaseDate: "2026-12-04"
+softwareVersion: "0.8.1"
+logo: "https://raw.githubusercontent.com/andronaft/k8s-guardian/main/docs/icon.svg"
+
+developmentStatus: stable
+
+platforms:
+  - desktop
+
+categories:
+  - development
+
+intendedAudience:
+  scope:
+    - infrastructure
+
+localisation:
+  localisationReady: false
+  availableLanguages:
+    - en
+
+description:
+  en:
+    genericName: Kubernetes guardrails CLI
+    shortDescription: >-
+      Kubernetes guardrails that know your cluster: check and safely fix
+      manifests, Helm charts and Kustomize overlays, and enforce the same
+      rules at admission time.
+    longDescription: >-
+      k8s-guardian is a CLI, a kubectl plugin, a GitHub Action and an MCP
+      server in one binary. Unlike file-only linters, it answers the
+      questions you hit at deploy time: it checks manifests, Helm charts and
+      Kustomize overlays **against your real target cluster**, tells you
+      whether they fit (resource quotas, RBAC, existing objects,
+      namespace limits) and can safely fix the files for you. The same rule
+      set can then be enforced at admission time, so what passes review in
+      CI is what the cluster accepts.
+    features:
+      - Check manifests, Helm charts and Kustomize overlays against the target cluster
+      - Safely auto-fix problems in the files
+      - Enforce the same rules at admission time
+      - Ships as a CLI, a kubectl plugin, a GitHub Action and an MCP server
+      - Works in CI to catch deploy-time surprises before they happen
+    apiDocumentation: "https://github.com/andronaft/k8s-guardian/tree/main/docs"
+
+maintenance:
+  type: internal
+  contacts:
+    - name: Andrii Zhukovskyi
+      email: contact@zhukovskyi.space
+
+license:
+  SPDX: Apache-2.0
+
+dependsOn:
+  open:
+    - name: Kubernetes
+      optional: false
+      versionMin: "1.23"
+
+inputTags:
+  - kubernetes
+  - kubectl
+  - helm
+  - kustomize
+  - devops
+  - cli
+  - mcp
