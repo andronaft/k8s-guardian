@@ -12,8 +12,9 @@ import (
 )
 
 // Pod Security Standards levels. The checks follow Kubernetes 1.33 Pod
-// Security Admission: the latest version of each control, including the
-// user-namespace relaxation (hostUsers: false) that 1.33 enables by default.
+// Security Admission at its default gates: the latest version of each
+// control. UserNamespacesPodSecurityStandards is still alpha and off, so
+// hostUsers: false does not relax runAsNonRoot, runAsUser or procMount.
 const (
 	ProfileBaseline   = "baseline"
 	ProfileRestricted = "restricted"
@@ -59,7 +60,7 @@ var Standards = []*Rule{
 		Description: "SELinux type must be a container type; user and role must be unset (Pod Security baseline).",
 		Pod:         checkSELinux},
 	{ID: "PS009", Name: "pss-proc-mount", Level: ProfileBaseline, Severity: Error,
-		Description: "procMount must be Default, except in a user namespace (Pod Security baseline).",
+		Description: "procMount must be Default (Pod Security baseline).",
 		Pod:         checkProcMount},
 	{ID: "PS010", Name: "pss-seccomp", Level: ProfileBaseline, Severity: Error,
 		Description: "An explicit seccomp profile must be RuntimeDefault or Localhost (Pod Security baseline). Unset is allowed.",
@@ -184,12 +185,6 @@ func field(n *yaml.Node, keys ...string) *yaml.Node {
 
 func windowsPod(pod *yaml.Node) bool {
 	return strings.EqualFold(yamlx.String(pod, "os", "name"), "windows")
-}
-
-// userNamespace reports hostUsers: false. Kubernetes 1.33 relaxes a few
-// controls for pods that run in a user namespace.
-func userNamespace(pod *yaml.Node) bool {
-	return yamlx.IsFalse(field(pod, "hostUsers"))
 }
 
 func securityContext(n *yaml.Node) *yaml.Node { return field(n, "securityContext") }
@@ -497,9 +492,6 @@ func checkSELinux(t *Target) string {
 }
 
 func checkProcMount(t *Target) string {
-	if userNamespace(t.PodSpec) {
-		return ""
-	}
 	var names []string
 	bad := map[string]bool{}
 	for _, c := range podContainers(t) {
@@ -752,9 +744,6 @@ func checkSeccompRestricted(t *Target) string {
 }
 
 func checkRunAsNonRoot(t *Target) string {
-	if userNamespace(t.PodSpec) {
-		return ""
-	}
 	var who []string
 	podSet := false
 	if v, set := boolField(securityContext(t.PodSpec), "runAsNonRoot"); set {
@@ -802,9 +791,6 @@ func boolField(n *yaml.Node, key string) (val, set bool) {
 }
 
 func checkRunAsUser(t *Target) string {
-	if userNamespace(t.PodSpec) {
-		return ""
-	}
 	var who []string
 	if n, ok := scalarInt(field(securityContext(t.PodSpec), "runAsUser")); ok && n == 0 {
 		who = append(who, "pod")

@@ -80,15 +80,15 @@ auto: `--fix`. auto*: `--fix --unsafe-fixes` (review the result). AI: only `--fi
 ## Pod Security Standards
 
 ```bash
-k8s-guardian check -f k8s/ --profile baseline     # what enforce=baseline would reject
+k8s-guardian check -f k8s/ --profile baseline     # Pod Security baseline, plus the other built-in rules
 k8s-guardian check -f k8s/ --profile restricted   # baseline, plus non-root, seccomp, capabilities, volumes
 ```
 
-The profile is the Kubernetes 1.33 Pod Security Admission policy: the latest version of each control, including the user-namespace relaxation (`hostUsers: false`) that 1.33 turns on by default. `restricted` includes `baseline`. A control that restricted tightens replaces the baseline one, so a hostPath volume is one finding (`PS012`), not two.
+The profile is the Kubernetes 1.33 Pod Security Admission policy: the latest version of each control, with feature gates at their default. `UserNamespacesPodSecurityStandards` is still alpha and off, so `hostUsers: false` does not waive `runAsNonRoot`, `runAsUser` or `procMount`. `restricted` includes `baseline`. A control that restricted tightens replaces the baseline one, so a hostPath volume is one finding (`PS012`), not two.
 
 Findings use `PS0xx` IDs and are errors, which is what `enforce` mode does. They are not auto-fixed: dropping a hostPath or a privileged bit changes how the workload runs. The built-in rules still run. Where a built-in rule covers the same control, the profile replaces it (for example `KG004` while `PS003` is checking privileged containers), so the problem is reported once. `--skip PS003` brings `KG004` back.
 
-Windows pods (`spec.os.name: windows`) skip the controls admission skips: privilege escalation, restricted capabilities and restricted seccomp. A pod in a user namespace skips `runAsNonRoot`, `runAsUser` and `procMount` only.
+Windows pods (`spec.os.name: windows`) skip the controls admission skips: privilege escalation, restricted capabilities and restricted seccomp.
 
 Set `profile:` in the [config file](configuration.md). `--profile` overrides it, including `--profile none`.
 

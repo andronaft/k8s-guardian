@@ -212,9 +212,9 @@ spec:
 	}
 }
 
-func TestUserNamespaceAndWindowsExemptions(t *testing.T) {
-	// hostUsers: false relaxes runAsNonRoot, runAsUser and procMount.
-	// It does not relax privileged.
+func TestUserNamespaceDoesNotRelaxAndWindowsDoes(t *testing.T) {
+	// UserNamespacesPodSecurityStandards is alpha and off in 1.33, so
+	// hostUsers: false does not waive these controls.
 	ns := profileFindings(t, rules.ProfileRestricted, `
 apiVersion: v1
 kind: Pod
@@ -233,22 +233,9 @@ spec:
       capabilities: {drop: ["ALL"]}
 `)
 	for _, id := range []string{"PS009", "PS016", "PS017"} {
-		if has(ns, id) {
-			t.Errorf("user namespace should relax %s: %v", id, ns)
+		if !has(ns, id) {
+			t.Errorf("user namespace must not relax %s: %v", id, ns)
 		}
-	}
-	if !has(profileFindings(t, rules.ProfileBaseline, `
-apiVersion: v1
-kind: Pod
-metadata: {name: userns}
-spec:
-  hostUsers: false
-  containers:
-  - name: app
-    image: app:1
-    securityContext: {privileged: true}
-`), "PS003") {
-		t.Error("user namespace must not relax privileged")
 	}
 
 	win := profileFindings(t, rules.ProfileRestricted, `
