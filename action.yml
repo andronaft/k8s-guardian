@@ -66,6 +66,14 @@ inputs:
     description: Branch the new-only mode compares with.
     required: false
     default: ${{ github.base_ref }}
+  profile:
+    description: Pod Security Standards profile passed to check (baseline, restricted or none). Empty uses the config file's profile.
+    required: false
+    default: ""
+  comment:
+    description: On pull requests, post or update a comment with the findings. Needs pull-requests:write. A missing permission warns and does not fail the check.
+    required: false
+    default: "true"
 
 outputs:
   errors:
@@ -87,20 +95,95 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Install the release binary
+      id: release
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        installed=false
+        ref="${ACTION_REF:-}"
+        ref="${ref#refs/tags/}"
+        repo="${ACTION_REPOSITORY:-}"
+        os=""
+        case "${RUNNER_OS:-}" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          Windows) os=windows ;;
+        esac
+        arch=""
+        case "${RUNNER_ARCH:-}" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+        esac
+        if [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -n "$repo" && -n "$os" && -n "$arch" ]]; then
+          ver="${ref#v}"
+          ext="tar.gz"
+          if [ "$os" = "windows" ]; then ext="zip"; fi
+          name="k8s-guardian_${ver}_${os}_${arch}.${ext}"
+          base="https://github.com/${repo}/releases/download/${ref}"
+          dest="$RUNNER_TEMP/k8s-guardian-bin"
+          mkdir -p "$dest"
+          echo "Downloading ${name}"
+          if curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -o "$dest/$name" "$base/$name" \
+            && curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -o "$dest/checksums.txt" "$base/checksums.txt"; then
+            sum=$(awk -v f="$name" '$2 == f || $2 == ("*" f) {print $1; exit}' "$dest/checksums.txt")
+            if [ -z "$sum" ]; then
+              echo "::error::checksums.txt has no entry for ${name}"
+              exit 1
+            fi
+            if command -v sha256sum >/dev/null 2>&1; then
+              echo "${sum}  ${dest}/${name}" | sha256sum -c -
+            elif command -v shasum >/dev/null 2>&1; then
+              echo "${sum}  ${dest}/${name}" | shasum -a 256 -c -
+            else
+              echo "::error::need sha256sum or shasum to verify the release"
+              exit 1
+            fi
+            if [ "$ext" = "zip" ]; then
+              unzip -q -o "$dest/$name" -d "$dest"
+            else
+              tar -xzf "$dest/$name" -C "$dest"
+            fi
+            bin="$dest/k8s-guardian"
+            if [ "$os" = "windows" ]; then bin="${bin}.exe"; fi
+            if [ ! -f "$bin" ]; then
+              echo "::error::archive did not contain k8s-guardian"
+              exit 1
+            fi
+            chmod +x "$bin" 2>/dev/null || true
+            echo "$dest" >> "$GITHUB_PATH"
+            installed=true
+          else
+            echo "::warning::could not download ${ref}; building from source"
+            rm -rf "$dest"
+          fi
+        fi
+        if [ "$installed" = "true" ]; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Detect Go
       id: go
+      if: steps.release.outputs.installed != 'true'
       shell: bash
       run: |
         if command -v go >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
 
     - name: Set up Go
-      if: steps.go.outputs.present != 'true'
+      if: steps.release.outputs.installed != 'true' && steps.go.outputs.present != 'true'
       uses: actions/setup-go@v7
       with:
         go-version-file: ${{ github.action_path }}/go.mod
         cache: false
 
     - name: Build k8s-guardian
+      if: steps.release.outputs.installed != 'true'
       shell: bash
       env:
         GOTOOLCHAIN: auto
@@ -131,6 +214,9 @@ runs:
         INPUT_SET: ${{ inputs.set }}
         INPUT_NEW_ONLY: ${{ inputs.new-only }}
         INPUT_BASE_REF: ${{ inputs.base-ref }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -uo pipefail
         paths=()
@@ -146,6 +232,7 @@ runs:
         for p in "${paths[@]}"; do files+=(-f "$p"); done
         ruleargs=()
         if [ -n "$INPUT_SKIP" ]; then ruleargs+=(--skip "$INPUT_SKIP"); fi
+        if [ -n "$INPUT_PROFILE" ]; then ruleargs+=(--profile "$INPUT_PROFILE"); fi
         for r in $INPUT_RULES; do ruleargs+=(--rules "$r"); done
         if [ -n "$INPUT_CONFIG" ]; then ruleargs+=(--config "$INPUT_CONFIG"); fi
         for v in $INPUT_VALUES; do ruleargs+=(--values "$v"); done
@@ -199,7 +286,43 @@ runs:
         fi
 
         code=0
-        k8s-guardian check "${files[@]}" "${args[@]}" "${extra[@]}" --format github --fail-on "$INPUT_FAIL_ON" || code=$?
+        md="$RUNNER_TEMP/k8s-guardian-report.md"
+        k8s-guardian check "${files[@]}" "${args[@]}" "${extra[@]}" --format github --fail-on "$INPUT_FAIL_ON" --markdown-file "$md" || code=$?
+
+        post_comment() {
+          [ "$INPUT_COMMENT" = "true" ] || return 0
+          [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] || return 0
+          [ -n "${GH_TOKEN:-}" ] || { echo "::warning::no token, skipping the pull request comment"; return 0; }
+          command -v gh >/dev/null 2>&1 || { echo "::warning::gh is not installed, skipping the pull request comment"; return 0; }
+          [ -f "$md" ] || return 0
+          pr=$(jq -r '.pull_request.number // empty' "${GITHUB_EVENT_PATH:-}") || return 0
+          [ -n "$pr" ] || return 0
+          hash=$(printf '%s' "$INPUT_PATH" | cksum | awk '{print $1}')
+          marker="<!-- k8s-guardian ${hash} -->"
+          body="$RUNNER_TEMP/k8s-guardian-comment.md"
+          {
+            printf '%s\n' "$marker"
+            cat "$md"
+          } > "$body"
+          bytes=$(wc -c < "$body" | tr -d ' ')
+          if [ "$bytes" -gt 60000 ]; then
+            head -c 59000 "$body" > "$body.trim"
+            printf '\n\n_Report truncated._\n' >> "$body.trim"
+            mv "$body.trim" "$body"
+          fi
+          repo="$GITHUB_REPOSITORY"
+          ids=$(gh api --paginate "repos/${repo}/issues/${pr}/comments" --jq ".[] | select(.body | startswith(\"${marker}\")) | .id") || return 1
+          id=$(printf '%s\n' "$ids" | awk 'NF{print; exit}')
+          payload=$(jq -n --rawfile body "$body" '{body:$body}') || return 1
+          if [ -n "$id" ]; then
+            printf '%s' "$payload" | gh api --method PATCH "repos/${repo}/issues/comments/${id}" --input - >/dev/null || return 1
+          elif ! grep -q "No issues found" "$md"; then
+            printf '%s' "$payload" | gh api --method POST "repos/${repo}/issues/${pr}/comments" --input - >/dev/null || return 1
+          fi
+        }
+        if ! post_comment; then
+          echo "::warning::k8s-guardian could not update the pull request comment. The job needs permission pull-requests: write."
+        fi
 
         if [ "$INPUT_COST" = "true" ]; then
           {

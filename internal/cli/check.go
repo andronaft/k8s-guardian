@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/andronaft/k8s-guardian/internal/ai"
 	"github.com/andronaft/k8s-guardian/internal/baseline"
@@ -32,6 +33,7 @@ func (a *App) check(ctx context.Context, args []string) (int, error) {
 	fs.BoolVar(&f.interact, "interactive", false, "review fixes in the interactive TUI (same as the interactive command)")
 	fs.BoolVar(&f.interact, "i", false, "shorthand for --interactive")
 	f.baselineFlags(fs)
+	fs.StringVar(&f.markdownFile, "markdown-file", "", "also write the markdown report to this file")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return ExitError, err
@@ -89,6 +91,7 @@ func (a *App) audit(ctx context.Context, args []string) (int, error) {
 	fs.BoolVar(&f.fix, "fix", false, "print fixed YAML to stdout (review, then pipe into kubectl apply -f -)")
 	f.baselineFlags(fs)
 	fs.BoolVar(&f.unsafeFixes, "unsafe-fixes", false, "with --fix: also apply fixes that can change how the workload runs (runAsNonRoot, readOnlyRootFilesystem, drop ALL capabilities, default resources)")
+	fs.StringVar(&f.markdownFile, "markdown-file", "", "also write the markdown report to this file")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return ExitError, err
@@ -146,6 +149,9 @@ func (a *App) process(ctx context.Context, files []*manifest.File, f *flags, opt
 			return ExitError, err
 		}
 		if err := githubExtras(f.format, fs); err != nil {
+			return ExitError, err
+		}
+		if err := writeMarkdownFile(f.markdownFile, fs); err != nil {
 			return ExitError, err
 		}
 		return exitCode(fs, failOn), nil
@@ -215,7 +221,24 @@ func (a *App) process(ctx context.Context, files []*manifest.File, f *flags, opt
 	if err := githubExtras(f.format, remaining); err != nil {
 		return ExitError, err
 	}
+	if err := writeMarkdownFile(f.markdownFile, remaining); err != nil {
+		return ExitError, err
+	}
 	return exitCode(remaining, failOn), nil
+}
+
+// writeMarkdownFile writes the markdown report next to whatever --format
+// prints, so a CI job can comment on a pull request without a second run.
+func writeMarkdownFile(path string, fs []rules.Finding) error {
+	if path == "" {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- path from the user
+	if err != nil {
+		return err
+	}
+	report.WriteMarkdown(f, fs, report.Summarize(fs))
+	return f.Close()
 }
 
 // finalize applies the config's severity overrides and the baseline. With

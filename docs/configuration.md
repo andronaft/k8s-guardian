@@ -11,6 +11,7 @@ severity:                       # change a rule's severity
   KG006: error
   KG014: warning
 failOn: warning                 # default for --fail-on (the flag wins)
+profile: restricted             # Pod Security Standards: baseline, restricted or none
 exclude:                        # skipped when walking directories
   - vendor
   - charts/*/tests
@@ -20,6 +21,7 @@ kubeVersion: "1.33"             # render Helm charts for this version (default f
 ```
 
 * `check` uses every key and `audit` every key that isn't about files. `diff`, `interactive`, `rules` and `rule create` use `skip`, `severity` and `rules`; `exclude` and `kubeVersion` apply wherever files are loaded (also `cost`). `export` uses `rules`.
+* `profile` (`baseline`, `restricted` or `none`) adds the [Pod Security Standards](check.md#pod-security-standards) controls wherever manifests are validated: `check`, `audit`, `init` (so the baseline records them) and `interactive`. `--profile` overrides it, including `--profile none`. `diff` does not re-run these checks.
 * Relative paths are relative to the config file.
 * `exclude` entries are paths or `filepath.Match` patterns (`*` doesn't cross `/`, and there is no `**`). An excluded directory is skipped with everything below it. Inputs passed explicitly with `-f` are always checked.
 * Unknown keys and unknown rules in `severity` are errors, so a typo can't silently turn a setting off.

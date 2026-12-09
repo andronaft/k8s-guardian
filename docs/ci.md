@@ -22,6 +22,7 @@ name: k8s-guardian
 on: [pull_request]
 permissions:
   contents: read
+  pull-requests: write         # so the action can comment on the pull request
 jobs:
   guardrails:
     runs-on: ubuntu-latest
@@ -33,9 +34,12 @@ jobs:
           fail-on: error               # error | warning | info
           skip: KG015                  # optional
           cost: "true"                 # add $/month to the job summary
+          # profile: restricted        # Pod Security Standards; see the input table
 ```
 
-The action runs in the repository root, so a [`.k8s-guardian.yaml`](configuration.md) there (skip, severity, exclude, baseline) applies automatically.
+From this version of the action on, a release tag (`@vX.Y.Z`) downloads that release's binary and checks its checksum. On a branch, or when the download fails, it builds from the action's source instead. The action runs in the repository root, so a [`.k8s-guardian.yaml`](configuration.md) there (skip, severity, profile, exclude, baseline) applies automatically.
+
+On a pull request the action also posts (or updates) one comment with the findings. A clean run updates an existing comment and stays quiet when there isn't one. `comment: "false"` turns that off. Without `pull-requests: write` the check still runs and the step warns.
 
 | Input | Default | Description |
 |-------|---------|-------------|
@@ -54,6 +58,8 @@ The action runs in the repository root, so a [`.k8s-guardian.yaml`](configuratio
 | `args` | | Extra arguments for `k8s-guardian check` |
 | `new-only` | `false` | On pull requests, report only findings the pull request adds (see below) |
 | `base-ref` | the PR's base branch | Branch `new-only` compares with |
+| `profile` | the config's `profile` | Pod Security Standards profile: `baseline`, `restricted` or `none` |
+| `comment` | `true` | Post or update a pull request comment with the findings. Needs `pull-requests: write` |
 
 Outputs: `errors`, `warnings`, `infos`, `fixable`, `sarif-file`.
 

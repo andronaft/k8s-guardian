@@ -47,6 +47,7 @@ flowchart LR
 | Feature | Command | Docs |
 |---|---|---|
 | **21 built-in rules**: requests/limits, non-root, privilege escalation, capabilities, probes, `:latest`, host namespaces and ports, seccomp, literal secrets in env, Service wiring, PodDisruptionBudgets, removed APIs, RBAC wildcards | `check -f` | [check](docs/check.md) |
+| **Pod Security profiles**: the same `baseline` and `restricted` decisions as Pod Security Admission | `check --profile restricted` | [check](docs/check.md#pod-security-standards) |
 | **Safe auto-fix** that keeps comments and leaves unchanged YAML byte for byte; riskier fixes opt-in | `check --fix [--unsafe-fixes]` | [check](docs/check.md#fixes) |
 | **Helm, Kustomize, Argo Rollouts**: render charts with your own `--values` | `check -f chart --values prod.yaml` | [check](docs/check.md#inputs) |
 | **Config file and baseline**: adopt it in an existing repo and fail only on new findings | `.k8s-guardian.yaml`, `--baseline` | [configuration](docs/configuration.md) |

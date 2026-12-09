@@ -14,7 +14,7 @@ It is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io
 
 | Tool | What it does |
 |------|--------------|
-| `validate_manifest` | Validate YAML, including your custom rules |
+| `validate_manifest` | Validate YAML, including your custom rules. `profile` is `baseline` or `restricted` |
 | `fix_manifest` | Fixed YAML plus remaining findings (`unsafe_fixes: true` for the riskier fixes, `use_ai: true` also uses Claude) |
 | `check_live` | Check YAML against the live cluster (quotas, nodes, references, CRDs) |
 | `diff_cluster` | Breaking changes compared with what is deployed |

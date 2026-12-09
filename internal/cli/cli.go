@@ -189,13 +189,14 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 
 // flags holds every option; each command registers the subset it supports.
 type flags struct {
-	files, rulePaths, kustomize     multi
-	helmValues, helmSet             multi
-	format, failOn, skip, model     string
-	fix, ai, stdout, live, interact bool
-	unsafeFixes                     bool
-	namespace, kubeContext          string
-	allNamespaces                   bool
+	files, rulePaths, kustomize          multi
+	helmValues, helmSet                  multi
+	format, failOn, skip, model, profile string
+	markdownFile                         string
+	fix, ai, stdout, live, interact      bool
+	unsafeFixes                          bool
+	namespace, kubeContext               string
+	allNamespaces                        bool
 
 	configPath, baseline string
 	kubeVersion          string
@@ -276,6 +277,7 @@ func (f *flags) ruleFlags(fs *flag.FlagSet) {
 	fs.StringVar(&f.skip, "skip", "", "comma separated rule IDs or names to skip (e.g. KG006,liveness-probe)")
 	fs.Var(&f.rulePaths, "rules", "custom rule file or directory (repeatable; "+custom.DefaultDir+" and $K8S_GUARDIAN_RULES are loaded automatically)")
 	fs.StringVar(&f.configPath, "config", "", "config file (default: "+config.Names[0]+" in the working directory, if present)")
+	fs.StringVar(&f.profile, "profile", "", "Pod Security Standards profile: baseline, restricted, or none to ignore the config's profile")
 }
 
 func (f *flags) aiFlags(fs *flag.FlagSet, help string) {
@@ -297,6 +299,11 @@ func (f *flags) options() (rules.Options, error) {
 	}
 	opts := rules.NewOptions(strings.Join(append([]string{f.skip}, c.Skip...), ","))
 	opts.UnsafeFixes = f.unsafeFixes
+	profile, err := f.effectiveProfile(c)
+	if err != nil {
+		return opts, err
+	}
+	opts.Profile = profile
 	paths := []string{custom.DefaultDir}
 	if env := os.Getenv("K8S_GUARDIAN_RULES"); env != "" {
 		paths = append(paths, filepath.SplitList(env)...)
@@ -315,6 +322,20 @@ func (f *flags) options() (rules.Options, error) {
 		return opts, err
 	}
 	return opts, nil
+}
+
+// effectiveProfile resolves --profile. An explicit flag wins, including
+// "none"; otherwise the config's profile is used.
+func (f *flags) effectiveProfile(c *config.Config) (string, error) {
+	v := f.profile
+	if strings.TrimSpace(v) == "" {
+		v = c.Profile
+	}
+	p, err := rules.ParseProfile(v)
+	if err != nil {
+		return "", err
+	}
+	return p, nil
 }
 
 // checkSkip rejects a skip list that names no rule, so a typo doesn't leave
@@ -337,7 +358,7 @@ func (f *flags) checkSkip(c *config.Config, opts rules.Options) error {
 // knownRules indexes every rule ID and name, lower-cased.
 func knownRules(opts rules.Options) map[string]bool {
 	known := map[string]bool{}
-	for _, r := range append(append(opts.Rules(), live.Rules...), diff.Rules...) {
+	for _, r := range append(append(append(opts.Rules(), rules.Standards...), live.Rules...), diff.Rules...) {
 		known[strings.ToLower(r.ID)], known[strings.ToLower(r.Name)] = true, true
 	}
 	return known
@@ -510,14 +531,16 @@ func (a *App) listRules(args []string) error {
 					}
 				}
 			}
-			fmt.Fprintf(a.Stdout, "  %-7s %-32s %-8s %-5s %s\n", r.ID, r.Name, r.Severity, fix, r.Description)
+			fmt.Fprintf(a.Stdout, "  %-7s %-32s %-8s %-5s %-12s %s\n", r.ID, r.Name, r.Severity, fix, rules.Decision(r), r.Description)
 		}
 	}
-	fmt.Fprintf(a.Stdout, "  %-7s %-32s %-8s %-5s %s\n", "ID", "NAME", "SEVERITY", "FIX", "DESCRIPTION")
+	fmt.Fprintf(a.Stdout, "  %-7s %-32s %-8s %-5s %-12s %s\n", "ID", "NAME", "SEVERITY", "FIX", "WHERE", "DESCRIPTION")
 	section("Built-in rules (check):", rules.All, true)
+	section("Pod Security Standards (check --profile baseline|restricted):", rules.Standards, true)
 	section("Custom rules ("+custom.DefaultDir+", --rules):", opts.Custom, true)
 	section("Live cluster rules (check --live):", live.Rules, false)
 	fmt.Fprintln(a.Stdout, "\nauto* = fixed only with --fix --unsafe-fixes: the fix can change how the workload runs, review it.")
+	fmt.Fprintln(a.Stdout, "where: admission = same decision from export vap|kyverno; pod-security = Pod Security Admission (--profile); preflight = check, live or diff only; custom = exported when the rule compiles.")
 	section("Change rules (diff):", diff.Rules, false)
 	fmt.Fprintf(a.Stdout, "\nSkip rules per resource with the annotation %s: \"KG006,liveness-probe\"\n", rules.IgnoreAnnotation)
 	return nil
@@ -533,7 +556,12 @@ type ruleInfo struct {
 	// for the others.
 	Scope string `json:"scope"`
 	// Fix is auto, unsafe (needs --fix --unsafe-fixes), ai or none.
-	Fix    string `json:"fix"`
+	Fix string `json:"fix"`
+	// Enforce is where the same decision is repeated: admission,
+	// pod-security, preflight or custom.
+	Enforce string `json:"enforce"`
+	// Level is baseline or restricted for a Pod Security rule.
+	Level  string `json:"level,omitempty"`
 	Custom bool   `json:"custom,omitempty"`
 }
 
@@ -542,7 +570,7 @@ func (a *App) rulesJSON(opts rules.Options) error {
 	var out []ruleInfo
 	add := func(rs []*rules.Rule, scope, fix string) {
 		for _, r := range rs {
-			info := ruleInfo{ID: r.ID, Name: r.Name, Severity: r.Severity.String(), Description: r.Description, Scope: scope, Fix: fix, Custom: r.Custom}
+			info := ruleInfo{ID: r.ID, Name: r.Name, Severity: r.Severity.String(), Description: r.Description, Scope: scope, Fix: fix, Enforce: rules.Decision(r), Level: r.Level, Custom: r.Custom}
 			if scope == "" {
 				switch {
 				case r.Container != nil:
@@ -567,6 +595,7 @@ func (a *App) rulesJSON(opts rules.Options) error {
 		}
 	}
 	add(rules.All, "", "")
+	add(rules.Standards, "pod", "")
 	add(opts.Custom, "", "")
 	add(live.Rules, "live", "none")
 	add(diff.Rules, "diff", "none")
@@ -620,7 +649,7 @@ Shorthands (kubectl plugin style):
   %[1]s -f app.yaml                         same as "check -f app.yaml"
   %[1]s deployment/my-app -n prod           same as "audit deployment/my-app -n prod"
 
-Common flags: --format text|json|sarif|github|markdown  --fail-on error|warning|info  --skip KG006,KG015  --rules <path>  --config <file>
+Common flags: --format text|json|sarif|github|markdown  --fail-on error|warning|info  --skip KG006,KG015  --profile baseline|restricted  --rules <path>  --config <file>
 Exit codes: 0 ok, 1 findings at/above --fail-on, 2 usage or runtime error.
 Environment: ANTHROPIC_API_KEY (for --ai), K8S_GUARDIAN_MODEL (default %[3]s),
              K8S_GUARDIAN_RULES, K8S_GUARDIAN_CPU_HOUR / K8S_GUARDIAN_GIB_HOUR (cost),

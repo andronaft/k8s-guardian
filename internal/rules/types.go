@@ -125,6 +125,9 @@ type Rule struct {
 	Resource func(o *manifest.Object, set *Set) []string
 	// Custom marks rules loaded from user rule files.
 	Custom bool
+	// Level is baseline or restricted for a Pod Security Standards rule.
+	// Empty for every other rule.
+	Level string
 	// Fix applies a deterministic remediation. c is nil for pod-level rules.
 	// Rules without Fix can only be fixed with --ai.
 	Fix func(t *Target, c *Container) bool

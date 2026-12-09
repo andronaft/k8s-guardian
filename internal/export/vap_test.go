@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/andronaft/k8s-guardian/internal/custom"
+	"github.com/andronaft/k8s-guardian/internal/rules"
 )
 
 func TestCELTranslation(t *testing.T) {
@@ -104,5 +105,22 @@ func TestPodSecurityRulesExport(t *testing.T) {
 	}
 	if strings.Contains(y, "- Deny") {
 		t.Error("a warning or info rule must not deny by default")
+	}
+}
+
+// The rules catalog and the CEL policies must name the same admission rules,
+// or `rules` would claim a decision the export does not actually emit.
+func TestAdmissionIDsMatchPolicies(t *testing.T) {
+	have := map[string]bool{}
+	for _, id := range BuiltinIDs() {
+		have[id] = true
+		if rules.Decision(rules.Lookup(id)) != rules.DecisionAdmission {
+			t.Errorf("%s is exported but Decision is %q", id, rules.Decision(rules.Lookup(id)))
+		}
+	}
+	for _, id := range rules.AdmissionIDs() {
+		if !have[id] {
+			t.Errorf("%s is marked admission but has no CEL policy", id)
+		}
 	}
 }

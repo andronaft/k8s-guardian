@@ -7,6 +7,7 @@ k8s-guardian check -f charts/app --values values-prod.yaml --set replicaCount=3
 k8s-guardian check -f deploy.yaml --fix         # safe deterministic fixes, in place, comments kept
 k8s-guardian check -f deploy.yaml --fix --unsafe-fixes  # + fixes that can change how the app runs
 k8s-guardian check -f deploy.yaml --fix --ai    # + Claude for the rest (needs ANTHROPIC_API_KEY)
+k8s-guardian check -f k8s/ --profile restricted # Pod Security Standards, same decisions as admission
 k8s-guardian audit deployment/my-app -n prod    # check live resources
 ```
 
@@ -70,9 +71,52 @@ To review each fix before it is applied, see [interactive review](interactive.md
 | KG021 | `literal-secret`: an env var that looks like a credential (`PASSWORD`, `SECRET`, `TOKEN`, `API_KEY`, `PRIVATE_KEY`) has a literal `value`; names that hold a path, a name or a setting (`_FILE`, `_NAME`, `_ENABLED`, …) and placeholder values are skipped, and the value is never printed | warning | AI |
 | KG020 | `pod-disruption-budget`: a workload with 2+ replicas (or an HPA with `minReplicas` ≥ 2) has no PodDisruptionBudget in the manifest set selecting its pods, or one that allows no disruption (`maxUnavailable: 0`, `minAvailable` ≥ replicas) | info | AI |
 
-auto: `--fix`. auto*: `--fix --unsafe-fixes` (review the result). AI: only `--fix --ai` or a manual edit. `k8s-guardian rules` prints this list, and `rules --format json` the same for tooling (ID, name, severity, description, scope and fix kind, custom rules included).
+auto: `--fix`. auto*: `--fix --unsafe-fixes` (review the result). AI: only `--fix --ai` or a manual edit. `k8s-guardian rules` prints this list, and `rules --format json` the same for tooling (ID, name, severity, description, scope, fix kind and where the decision is repeated, custom rules included).
 
-`k8s-guardian rules` lists every rule, including custom, live and diff rules. To write your own, see [custom rules](custom-rules.md).
+`where` is `admission` (the same check is exported as a ValidatingAdmissionPolicy or Kyverno policy), `pod-security` (Pod Security Admission, turned on here with `--profile`), `preflight` (the check needs the rest of the manifest set or the cluster) or `custom`.
+
+`k8s-guardian rules` lists every rule, including Pod Security, custom, live and diff rules. To write your own, see [custom rules](custom-rules.md).
+
+## Pod Security Standards
+
+```bash
+k8s-guardian check -f k8s/ --profile baseline     # what enforce=baseline would reject
+k8s-guardian check -f k8s/ --profile restricted   # baseline, plus non-root, seccomp, capabilities, volumes
+```
+
+The profile is the Kubernetes 1.33 Pod Security Admission policy: the latest version of each control, including the user-namespace relaxation (`hostUsers: false`) that 1.33 turns on by default. `restricted` includes `baseline`. A control that restricted tightens replaces the baseline one, so a hostPath volume is one finding (`PS012`), not two.
+
+Findings use `PS0xx` IDs and are errors, which is what `enforce` mode does. They are not auto-fixed: dropping a hostPath or a privileged bit changes how the workload runs. The built-in rules still run. Where a built-in rule covers the same control, the profile replaces it (for example `KG004` while `PS003` is checking privileged containers), so the problem is reported once. `--skip PS003` brings `KG004` back.
+
+Windows pods (`spec.os.name: windows`) skip the controls admission skips: privilege escalation, restricted capabilities and restricted seccomp. A pod in a user namespace skips `runAsNonRoot`, `runAsUser` and `procMount` only.
+
+Set `profile:` in the [config file](configuration.md). `--profile` overrides it, including `--profile none`.
+
+Enforce it in the cluster with the label Pod Security Admission already understands. k8s-guardian does not emit a second copy as a ValidatingAdmissionPolicy:
+
+```bash
+kubectl label ns shop pod-security.kubernetes.io/enforce=restricted
+```
+
+| ID | Name | Level |
+|----|------|-------|
+| PS001 | `pss-host-process` | baseline |
+| PS002 | `pss-host-namespaces` | baseline |
+| PS003 | `pss-privileged` | baseline |
+| PS004 | `pss-capabilities`: added capabilities from the default set, no `NET_RAW` | baseline |
+| PS005 | `pss-host-path` | baseline |
+| PS006 | `pss-host-port` | baseline |
+| PS007 | `pss-apparmor` | baseline |
+| PS008 | `pss-selinux` | baseline |
+| PS009 | `pss-proc-mount` | baseline |
+| PS010 | `pss-seccomp`: an explicit profile must be RuntimeDefault or Localhost; unset is allowed | baseline |
+| PS011 | `pss-sysctls` | baseline |
+| PS012 | `pss-volume-types` (replaces PS005) | restricted |
+| PS013 | `pss-privilege-escalation` | restricted |
+| PS014 | `pss-capabilities-restricted`: drop `ALL`, add only `NET_BIND_SERVICE` (replaces PS004) | restricted |
+| PS015 | `pss-seccomp-restricted`: the profile must be set (replaces PS010) | restricted |
+| PS016 | `pss-run-as-non-root` | restricted |
+| PS017 | `pss-run-as-user`: `runAsUser` must not be 0 | restricted |
 
 ## Ignoring findings
 

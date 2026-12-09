@@ -544,8 +544,8 @@ func TestRulesJSON(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
 	var list []struct {
-		ID, Name, Severity, Description, Scope, Fix string
-		Custom                                      bool
+		ID, Name, Severity, Description, Scope, Fix, Enforce, Level string
+		Custom                                                      bool
 	}
 	if err := json.Unmarshal([]byte(out), &list); err != nil {
 		t.Fatalf("not JSON: %v\n%s", err, out)
@@ -553,7 +553,7 @@ func TestRulesJSON(t *testing.T) {
 	got := map[string]string{}
 	custom := 0
 	for _, r := range list {
-		got[r.ID] = r.Scope + "/" + r.Fix + "/" + r.Severity
+		got[r.ID] = r.Scope + "/" + r.Fix + "/" + r.Severity + "/" + r.Enforce
 		if r.Custom {
 			custom++
 		}
@@ -561,15 +561,84 @@ func TestRulesJSON(t *testing.T) {
 			t.Errorf("%s: empty name or description", r.ID)
 		}
 	}
-	for id, want := range map[string]string{"KG001": "container/unsafe/error", "KG005": "container/auto/warning", "KG013": "pod/auto/warning", "KG016": "resource/ai/warning", "LV001": "live/none/error", "DF001": "diff/none/error"} {
+	for id, want := range map[string]string{
+		"KG001":  "container/unsafe/error/admission",
+		"KG005":  "container/auto/warning/admission",
+		"KG013":  "pod/auto/warning/admission",
+		"KG016":  "resource/ai/warning/preflight",
+		"PS003":  "pod/ai/error/pod-security",
+		"LV001":  "live/none/error/preflight",
+		"DF001":  "diff/none/error/preflight",
+		"ORG001": "resource/ai/error/custom",
+	} {
 		if got[id] != want {
 			t.Errorf("%s = %q, want %q", id, got[id], want)
 		}
+	}
+	if got["PS003"] != "" && listLevel(list, "PS003") != "baseline" {
+		t.Errorf("PS003 level = %q", listLevel(list, "PS003"))
 	}
 	if custom == 0 {
 		t.Error("no custom rule from examples/rules")
 	}
 	if code, _, stderr := run(t, "rules", "-o", "xml"); code != ExitError || !strings.Contains(stderr, `unknown format "xml"`) {
 		t.Errorf("unknown format: exit %d, %s", code, stderr)
+	}
+}
+
+func listLevel(list []struct {
+	ID, Name, Severity, Description, Scope, Fix, Enforce, Level string
+	Custom                                                      bool
+}, id string) string {
+	for _, r := range list {
+		if r.ID == id {
+			return r.Level
+		}
+	}
+	return ""
+}
+
+func TestProfileFlag(t *testing.T) {
+	if code, out, errOut := run(t, "check", "-f", secure, "--profile", "restricted"); code != ExitOK {
+		t.Fatalf("secure manifest should pass restricted: %d\n%s%s", code, out, errOut)
+	}
+	code, out, errOut := run(t, "check", "-f", insecure, "--profile", "restricted", "--format", "json")
+	if code != ExitFindings {
+		t.Fatalf("insecure restricted: exit %d\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(out, `"ruleId": "PS003"`) || strings.Contains(out, `"ruleId": "KG004"`) {
+		t.Errorf("restricted should report PS003 instead of KG004:\n%s", out)
+	}
+	if code, _, errOut := run(t, "check", "-f", secure, "--profile", "strict"); code != ExitError || !strings.Contains(errOut, "unknown profile") {
+		t.Errorf("strict: exit %d, %s", code, errOut)
+	}
+
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, ".k8s-guardian.yaml")
+	if err := os.WriteFile(cfg, []byte("profile: restricted\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = run(t, "check", "-f", insecure, "--config", cfg, "--format", "text")
+	if code != ExitFindings || !strings.Contains(out, "PS003") || strings.Contains(out, "KG004") {
+		t.Errorf("config profile: exit %d\n%s", code, out)
+	}
+	code, out, _ = run(t, "check", "-f", insecure, "--config", cfg, "--profile", "none", "--format", "text")
+	if code != ExitFindings || strings.Contains(out, "PS003") || !strings.Contains(out, "KG004") {
+		t.Errorf("--profile none should restore built-ins: exit %d\n%s", code, out)
+	}
+}
+
+func TestMarkdownFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.md")
+	code, _, errOut := run(t, "check", "-f", insecure, "--format", "github", "--markdown-file", path)
+	if code != ExitFindings {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "k8s-guardian") || !strings.Contains(string(b), "KG004") {
+		t.Errorf("markdown report:\n%s", b)
 	}
 }

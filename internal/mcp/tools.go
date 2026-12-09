@@ -29,6 +29,7 @@ type toolArgs struct {
 	Namespace string `json:"namespace"`
 	Rule      string `json:"rule"`
 	Builtin   string `json:"builtin"`
+	Profile   string `json:"profile"`
 }
 
 const customRuleHelp = `Rule format (YAML):
@@ -122,7 +123,7 @@ func (s *Server) callTool(ctx context.Context, name string, raw json.RawMessage)
 			return err.Error(), true
 		}
 		var b strings.Builder
-		for _, r := range append(opts.Rules(), append(live.Rules, diff.Rules...)...) {
+		for _, r := range append(append(opts.Rules(), rules.Standards...), append(live.Rules, diff.Rules...)...) {
 			fix := "manual/AI"
 			if r.Fix != nil {
 				fix = "auto"
