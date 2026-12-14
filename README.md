@@ -9,6 +9,7 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/andronaft/k8s-guardian)](https://goreportcard.com/report/github.com/andronaft/k8s-guardian)
 [![Docker](https://img.shields.io/badge/ghcr.io-k8s--guardian-blue?logo=docker)](https://github.com/andronaft/k8s-guardian/pkgs/container/k8s-guardian)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![k8s-guardian MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/andronaft/k8s-guardian/badges/card.svg)](https://glama.ai/mcp/servers/andronaft/k8s-guardian)
 
 ![k8s-guardian demo](docs/demo.gif)
 
