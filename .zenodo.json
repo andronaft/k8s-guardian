@@ -1,0 +1,36 @@
+{
+  "title": "k8s-guardian: Kubernetes guardrails that know your cluster",
+  "description": "<p>Checks and safely fixes Kubernetes manifests, Helm charts and Kustomize, checks cluster fit, and enforces the same rules as ValidatingAdmissionPolicy or Kyverno. CLI, kubectl plugin, GitHub Action, MCP server.</p><p>Project page: <a href=\"https://zhukovskyi.space/tools/k8s-guardian/\">https://zhukovskyi.space/tools/k8s-guardian/</a></p>",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Zhukovskyi, Andrii"
+    }
+  ],
+  "license": "Apache-2.0",
+  "keywords": [
+    "kubernetes",
+    "helm",
+    "kustomize",
+    "kubectl-plugin",
+    "policy-as-code",
+    "validating-admission-policy",
+    "kyverno",
+    "linter",
+    "mcp-server",
+    "devsecops"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://zhukovskyi.space/tools/k8s-guardian/",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-other",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/andronaft/k8s-guardian",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}
