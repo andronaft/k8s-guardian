@@ -8,6 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/andronaft/k8s-guardian)](https://github.com/andronaft/k8s-guardian/releases)
 [![Go Report Card](https://goreportcard.com/badge/github.com/andronaft/k8s-guardian)](https://goreportcard.com/report/github.com/andronaft/k8s-guardian)
 [![Docker](https://img.shields.io/badge/ghcr.io-k8s--guardian-blue?logo=docker)](https://github.com/andronaft/k8s-guardian/pkgs/container/k8s-guardian)
+[![Docker Hub](https://img.shields.io/badge/docker hub-andronaftt/k8s--guardian-blue?logo=docker)](https://hub.docker.com/r/andronaftt/k8s-guardian)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![k8s-guardian MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/andronaft/k8s-guardian/badges/card.svg)](https://glama.ai/mcp/servers/andronaft/k8s-guardian)
 
@@ -70,6 +71,9 @@ go install github.com/andronaft/k8s-guardian/cmd/k8s-guardian@latest
 
 # Docker (multi-arch)
 docker run --rm -v "$PWD:/work" ghcr.io/andronaft/k8s-guardian check -f .
+
+# Docker Hub mirror (same image, linux/amd64 + linux/arm64)
+docker run --rm -v "$PWD:/work" andronaftt/k8s-guardian check -f .
 
 # Krew: installs the plugin as `kubectl guard-workloads`
 kubectl krew install --manifest-url=https://raw.githubusercontent.com/andronaft/k8s-guardian/main/docs/krew/guard-workloads.yaml
