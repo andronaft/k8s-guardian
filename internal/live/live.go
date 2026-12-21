@@ -25,7 +25,7 @@ import (
 var Rules = []*rules.Rule{
 	{ID: "LV001", Name: "api-served", Severity: rules.Error, Description: "The apiVersion must be served by the target cluster (CRD installed, API not removed)."},
 	{ID: "LV002", Name: "namespace-exists", Severity: rules.Error, Description: "The target namespace must exist or be created by the same manifest set."},
-	{ID: "LV003", Name: "node-fit", Severity: rules.Error, Description: "At least one node the pod can be scheduled on (cordon, nodeSelector, required node affinity, taints) must be able to fit its requests."},
+	{ID: "LV003", Name: "node-fit", Severity: rules.Error, Description: "At least one node the pod can be scheduled on (cordon, nodeSelector, required node affinity, taints) must be able to fit its requests, and required pod anti-affinity and topology spread must leave room for every replica."},
 	{ID: "LV004", Name: "resource-quota", Severity: rules.Error, Description: "The workload must fit into the namespace's remaining ResourceQuota and satisfy its required requests/limits."},
 	{ID: "LV005", Name: "limit-range", Severity: rules.Error, Description: "Container requests/limits must be within the namespace's LimitRange min/max."},
 	{ID: "LV006", Name: "references-exist", Severity: rules.Error, Description: "Referenced ConfigMaps, Secrets, ServiceAccounts, PVCs and PriorityClasses must exist in the cluster or the manifest set."},
@@ -215,8 +215,28 @@ func (ch *checker) workload(t *rules.Target, ns *cluster.Namespace) {
 	}
 	if err == nil {
 		ch.nodeFit(t, pr, candidates, excluded)
+		var fitting []cluster.Node
+		for _, n := range candidates {
+			if _, _, ok := pr.fits(n); ok {
+				fitting = append(fitting, n)
+			}
+		}
+		// Without such a node nodeFit has already reported every pod.
+		if len(fitting) > 0 && ch.opts.Enabled(ruleByID("LV003"), t.Obj) {
+			ch.replicaSpread(t, p, nodes, fitting)
+			for _, r := range p.remarks {
+				ch.res.Notes = append(ch.res.Notes, fmt.Sprintf("LV003 %s: %s", t.Obj.Ref(), r))
+			}
+		}
 	}
 	ch.quota(t, ns, pr, len(candidates))
+}
+
+// fits compares the pod's requests with what n can allocate.
+func (pr podRes) fits(n cluster.Node) (cpu, mem int64, ok bool) {
+	cpu, _ = quantity.MilliCPU(orZero(n.AllocCPU))
+	mem, _ = quantity.Bytes(orZero(n.AllocMemory))
+	return cpu, mem, cpu >= pr.req[cpuKey] && mem >= pr.req[memKey]
 }
 
 func (ch *checker) nodeFit(t *rules.Target, pr podRes, candidates []cluster.Node, ex []excluded) {
@@ -232,15 +252,10 @@ func (ch *checker) nodeFit(t *rules.Target, pr podRes, candidates []cluster.Node
 		}
 		return
 	}
-	fits := func(n cluster.Node) (cpu, mem int64, ok bool) {
-		cpu, _ = quantity.MilliCPU(orZero(n.AllocCPU))
-		mem, _ = quantity.Bytes(orZero(n.AllocMemory))
-		return cpu, mem, cpu >= pr.req[cpuKey] && mem >= pr.req[memKey]
-	}
 	var bestCPU, bestMem cluster.Node
 	var maxCPU, maxMem int64
 	for _, n := range candidates {
-		cpu, mem, ok := fits(n)
+		cpu, mem, ok := pr.fits(n)
 		if ok {
 			ch.freeCapacity(t, pr, candidates)
 			return
@@ -264,7 +279,7 @@ func (ch *checker) nodeFit(t *rules.Target, pr podRes, candidates []cluster.Node
 	}
 	var big []excluded
 	for _, e := range ex {
-		if _, _, ok := fits(e.node); ok {
+		if _, _, ok := pr.fits(e.node); ok {
 			big = append(big, e)
 		}
 	}

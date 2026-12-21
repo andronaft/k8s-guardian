@@ -23,6 +23,7 @@ type placement struct {
 	implicit    []cluster.Taint // tolerated without a toleration in the spec
 	bound       bool            // spec.nodeName: the scheduler is bypassed
 	unknown     []string
+	remarks     []string // about constraints between pods, see spread.go
 }
 
 // daemonTolerations are added to every DaemonSet pod by the DaemonSet
@@ -79,6 +80,14 @@ func (p *placement) exclude(n cluster.Node) string {
 	if n.Unschedulable && !p.bound && !p.tolerates(cordon) {
 		return "cordoned"
 	}
+	if r := p.mismatch(n); r != "" {
+		return r
+	}
+	return p.untolerated(n)
+}
+
+// mismatch checks nodeSelector and required node affinity.
+func (p *placement) mismatch(n cluster.Node) string {
 	if p.selector != nil {
 		for i := 0; i+1 < len(p.selector.Content); i += 2 {
 			if v, ok := n.Labels[p.selector.Content[i].Value]; !ok || v != p.selector.Content[i+1].Value {
@@ -89,6 +98,11 @@ func (p *placement) exclude(n cluster.Node) string {
 	if p.affinity != nil && !p.affinityMatches(n) {
 		return "node affinity"
 	}
+	return ""
+}
+
+// untolerated returns the first taint that keeps the pod off n.
+func (p *placement) untolerated(n cluster.Node) string {
 	for _, t := range n.Taints {
 		// The kubelet only enforces NoExecute for pods with a nodeName.
 		if (t.Effect == "NoExecute" || t.Effect == "NoSchedule" && !p.bound) && !p.tolerates(t) {
@@ -106,6 +120,10 @@ func (p *placement) note(format string, args ...any) {
 		}
 	}
 	p.unknown = append(p.unknown, s)
+}
+
+func (p *placement) remark(format string, args ...any) {
+	p.remarks = append(p.remarks, fmt.Sprintf(format, args...))
 }
 
 // tolerates mirrors Toleration.ToleratesTaint in k8s.io/api.
