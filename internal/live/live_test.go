@@ -378,3 +378,111 @@ func TestPodResourcesCountSidecars(t *testing.T) {
 		t.Errorf("limits: cpu %dm, memory %d", pr.lim[cpuKey], pr.lim[memKey])
 	}
 }
+
+func TestReplicaSpread(t *testing.T) {
+	node := func(name, zone string, taints ...cluster.Taint) cluster.Node {
+		return cluster.Node{Name: name, Labels: map[string]string{hostnameKey: name, "topology.kubernetes.io/zone": zone}, AllocCPU: "16", AllocMemory: "64Gi", Taints: taints}
+	}
+	control := cluster.Taint{Key: "node-role.kubernetes.io/control-plane", Effect: "NoSchedule"}
+	two := []cluster.Node{node("a", "z1"), node("b", "z2")}
+	withControl := append(two[:2:2], node("cp", "z3", control))
+	small := node("small", "z3")
+	small.AllocCPU = "2"
+	anti := func(key, rest string) string {
+		return "      affinity:\n        podAntiAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n            - {topologyKey: " + key + ", " + rest + "}\n"
+	}
+	spread := func(key, rest string) string {
+		return "      topologySpreadConstraints:\n        - {topologyKey: " + key + ", " + rest + "}\n"
+	}
+	const own, zone = "labelSelector: {matchLabels: {app: app}}", "topology.kubernetes.io/zone"
+	const hard = "maxSkew: 1, whenUnsatisfiable: DoNotSchedule, " + own
+	const antiHost = "3 replicas with required pod anti-affinity on kubernetes.io/hostname but only 2 nodes can take the pod: 1 pod will stay Pending"
+
+	for _, tc := range []struct {
+		name     string
+		nodes    []cluster.Node
+		kind     string
+		replicas string // default 3
+		spec     string
+		hpa      string
+		want     string
+		sev      rules.Severity
+		note     string
+	}{
+		{name: "one per node", nodes: two, spec: anti(hostnameKey, own), want: antiHost, sev: rules.Error},
+		{name: "enough nodes", nodes: two, replicas: "2", spec: anti(hostnameKey, own)},
+		{name: "a tainted node doesn't help", nodes: withControl, spec: anti(hostnameKey, own), want: antiHost, sev: rules.Error},
+		{name: "a node that is too small doesn't help", nodes: append(two[:2:2], small), spec: anti(hostnameKey, own), want: antiHost, sev: rules.Error},
+		{name: "one per zone", nodes: append(two[:2:2], node("c", "z2")), spec: anti(zone, own), want: "only 2 zones can take the pod: 1 pod will stay Pending", sev: rules.Warning},
+		{name: "matchExpressions", nodes: two, spec: anti(hostnameKey, "labelSelector: {matchExpressions: [{key: app, operator: In, values: [app, web]}]}"), want: antiHost, sev: rules.Error},
+		{name: "another workload", nodes: two, spec: anti(hostnameKey, "labelSelector: {matchLabels: {app: db}}")},
+		{name: "no selector selects nothing", nodes: two, spec: anti(hostnameKey, "namespaces: [prod]")},
+		{name: "another namespace", nodes: two, spec: anti(hostnameKey, "namespaces: [dev], "+own)},
+		{name: "all namespaces", nodes: two, spec: anti(hostnameKey, "namespaceSelector: {}, "+own), want: antiHost, sev: rules.Error},
+		{name: "namespaceSelector", nodes: two, spec: anti(hostnameKey, "namespaceSelector: {matchLabels: {team: x}}, "+own), note: "namespaceSelector not evaluated"},
+		{name: "unknown selector operator", nodes: two, spec: anti(hostnameKey, "labelSelector: {matchExpressions: [{key: app, operator: Like, values: [a]}]}"), note: `operator "Like" not evaluated`},
+		{name: "anti-affinity on a label no node has", nodes: two, spec: anti("example.com/rack", own), note: "has no effect"},
+		{name: "HPA minReplicas", nodes: two, replicas: "1", spec: anti(hostnameKey, own), hpa: "3", want: antiHost, sev: rules.Error},
+		{name: "StatefulSet", nodes: two, kind: "StatefulSet", spec: anti(hostnameKey, own), want: antiHost, sev: rules.Error},
+		{name: "DaemonSet", nodes: two, kind: "DaemonSet", spec: anti(hostnameKey, own)},
+		{name: "scaled to zero", nodes: two, replicas: "0", spec: spread("example.com/rack", hard)},
+
+		{name: "3 replicas spread over 2 zones as 2 and 1", nodes: two, spec: spread(zone, hard)},
+		{name: "ScheduleAnyway", nodes: withControl, spec: spread(hostnameKey, "maxSkew: 1, whenUnsatisfiable: ScheduleAnyway, "+own)},
+		{name: "tainted node counts as an empty domain", nodes: withControl, spec: spread(hostnameKey, hard),
+			want: "3 replicas with topology spread (DoNotSchedule) on kubernetes.io/hostname, maxSkew 1 and 2 usable nodes (the scheduler also counts 1 node that can't take the pod): 1 pod will stay Pending", sev: rules.Warning},
+		{name: "maxSkew 2 leaves room", nodes: withControl, spec: spread(hostnameKey, "maxSkew: 2, whenUnsatisfiable: DoNotSchedule, "+own)},
+		{name: "nodeTaintsPolicy Honor", nodes: withControl, spec: spread(hostnameKey, "nodeTaintsPolicy: Honor, "+hard)},
+		{name: "nodeSelector leaves nodes out", nodes: withControl, spec: "      nodeSelector: {" + zone + ": z1}\n" + spread(hostnameKey, hard)},
+		{name: "nodeAffinityPolicy Ignore counts them", nodes: withControl, spec: "      nodeSelector: {" + zone + ": z1}\n" + spread(hostnameKey, "nodeAffinityPolicy: Ignore, "+hard),
+			want: "1 usable node (the scheduler also counts 2 nodes that can't take the pod): 2 pods will stay Pending", sev: rules.Warning},
+		{name: "minDomains", nodes: two, spec: spread(zone, "minDomains: 3, "+hard), want: "2 usable zones (minDomains is 3 and there are only 2): 1 pod will stay Pending", sev: rules.Warning},
+		{name: "spread that selects other pods", nodes: withControl, spec: spread(hostnameKey, "maxSkew: 1, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: db}}")},
+		{name: "spread on a label no node has", nodes: two, spec: spread("example.com/rack", hard),
+			want: "needs nodes labelled example.com/rack, and no node that can take the pod is: pods will stay Pending", sev: rules.Error},
+		{name: "the tightest constraint is reported", nodes: withControl, replicas: "9", spec: anti(hostnameKey, own) + spread(hostnameKey, "maxSkew: 3, whenUnsatisfiable: DoNotSchedule, "+own),
+			want: "9 replicas with required pod anti-affinity on kubernetes.io/hostname but only 2 nodes can take the pod: 7 pods", sev: rules.Error},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kind, replicas := tc.kind, tc.replicas
+			if kind == "" {
+				kind = "Deployment"
+			}
+			if replicas == "" {
+				replicas = "3"
+			}
+			doc := "apiVersion: apps/v1\nkind: " + kind + "\nmetadata: {name: app, namespace: prod}\nspec:\n  replicas: " + replicas +
+				"\n  selector: {matchLabels: {app: app}}\n  template:\n    metadata: {labels: {app: app}}\n    spec:\n" + tc.spec +
+				"      containers:\n        - {name: app, image: \"r.io/app:1\", resources: {requests: {cpu: \"8\", memory: 1Gi}}}\n"
+			if tc.hpa != "" {
+				doc += "---\napiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata: {name: app, namespace: prod}\nspec:\n  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: app}\n  minReplicas: " + tc.hpa + "\n  maxReplicas: 10\n"
+			}
+			f, err := manifest.Parse([]byte(doc), "app.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := fake()
+			c.NodeList = tc.nodes
+			res := Check(c, f.Objects, "", rules.NewOptions(""))
+			var got []rules.Finding
+			for _, fd := range res.Findings {
+				if fd.RuleID == "LV003" {
+					got = append(got, fd)
+				}
+			}
+			switch notes := strings.Join(res.Notes, "\n"); {
+			case tc.note == "" && notes != "", !strings.Contains(notes, tc.note):
+				t.Errorf("notes %q, want %q", notes, tc.note)
+			}
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Errorf("expected no LV003, got %q", got[0].Message)
+				}
+				return
+			}
+			if len(got) != 1 || !strings.Contains(got[0].Message, tc.want) || got[0].Severity != tc.sev {
+				t.Errorf("want one %v containing %q, got %+v", tc.sev, tc.want, got)
+			}
+		})
+	}
+}

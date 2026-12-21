@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: andronaft/k8s-guardian@v0.8.1
+      - uses: andronaft/k8s-guardian@v0.9.0
         with:
           path: k8s/
 ```
