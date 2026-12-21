@@ -8,20 +8,18 @@ The plan lives in [GitHub milestones](https://github.com/andronaft/k8s-guardian/
 
 `--fix` writes only the lines it adds, linear-time checks, DF009 for the API server's warnings, SARIF for code scanning, `k8s-guardian init`, the Action's `new-only` mode, LV003 with node capacity in use, KG019–KG021, more rules exported as admission policies, `rules --format json`, and Kustomize overlays with `helmCharts` (#5, #13, #14, #17, #19–#22, #27, #29).
 
-## Next: [v0.9.0](https://github.com/andronaft/k8s-guardian/milestone/4), coverage
+## Shipped: [v0.9.0](https://github.com/andronaft/k8s-guardian/releases/tag/v0.9.0), Pod Security and the pull request
 
-Check what matters most in the Kubernetes security model, and more of the workloads people actually run.
+Pod Security Standards profiles (`--profile baseline|restricted`), the pull request comment and the release binary in the GitHub Action, and LV003 for replicas that pod anti-affinity or topology spread leave without a node (#12, #26, #28, #30).
 
-Profiles, the release binary and the pull request comment are in the tree, waiting for the release. What is still open:
+## Next: coverage
+
+More of the workloads people actually run.
 
 | Issue | |
 |-------|---|
-| [#12](https://github.com/andronaft/k8s-guardian/issues/12) | Pod Security Standards profiles: `--profile baseline\|restricted` (implemented, unreleased) |
-| [#26](https://github.com/andronaft/k8s-guardian/issues/26) | GitHub Action: post the findings as a pull request comment (implemented, unreleased) |
-| [#30](https://github.com/andronaft/k8s-guardian/issues/30) | GitHub Action: use the release binary instead of building from source (implemented, unreleased) |
 | [#15](https://github.com/andronaft/k8s-guardian/issues/15) | Configurable workload kinds for CRDs (Knative, KubeVirt, …) |
 | [#16](https://github.com/andronaft/k8s-guardian/issues/16) | Export Argo Rollouts and probe rules to VAP and Kyverno |
-| [#28](https://github.com/andronaft/k8s-guardian/issues/28) | LV003: required pod anti-affinity and topology spread constraints |
 
 ## [Later](https://github.com/andronaft/k8s-guardian/milestone/3): ideas that need evidence first
 
